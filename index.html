@@ -1,0 +1,240 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Запись на интервью</title>
+    <style>
+        body { 
+            font-family: system-ui, -apple-system, sans-serif; 
+            max-width: 500px; 
+            margin: 40px auto; 
+            padding: 24px; 
+            background: #f8f9fa; 
+            line-height: 1.5;
+        }
+        .card { 
+            background: white; 
+            border-radius: 16px; 
+            padding: 32px; 
+            box-shadow: 0 8px 32px rgba(0,0,0,0.08);
+        }
+        h1 { 
+            color: #1f2937; 
+            text-align: center; 
+            margin: 0 0 24px; 
+            font-size: clamp(24px, 5vw, 32px);
+        }
+        .instructions { 
+            background: #f3f4f6; 
+            padding: 20px; 
+            border-radius: 12px; 
+            margin-bottom: 24px; 
+            font-size: 15px;
+        }
+        .form-group { margin-bottom: 20px; }
+        label { 
+            display: block; 
+            margin-bottom: 8px; 
+            font-weight: 600; 
+            color: #374151;
+        }
+        input, select { 
+            width: 100%; 
+            padding: 12px 16px; 
+            border: 2px solid #e5e7eb; 
+            border-radius: 12px; 
+            font-size: 16px; 
+            box-sizing: border-box;
+            transition: border-color 0.2s;
+        }
+        input:focus, select:focus { 
+            outline: none; 
+            border-color: #3b82f6; 
+            box-shadow: 0 0 0 3px rgba(59,130,246,0.1);
+        }
+        button { 
+            background: linear-gradient(135deg, #3b82f6 0%, #1d4ed8 100%); 
+            color: white; 
+            border: none; 
+            padding: 16px 24px; 
+            border-radius: 12px; 
+            font-size: 16px; 
+            font-weight: 600; 
+            cursor: pointer; 
+            width: 100%; 
+            transition: all 0.2s;
+        }
+        button:hover:not(:disabled) { 
+            transform: translateY(-1px); 
+            box-shadow: 0 12px 24px rgba(59,130,246,0.3);
+        }
+        button:disabled { 
+            background: #9ca3af; 
+            cursor: not-allowed; 
+            transform: none;
+        }
+        .message { 
+            padding: 16px 20px; 
+            border-radius: 12px; 
+            margin: 20px 0; 
+            font-weight: 500;
+        }
+        .success { 
+            background: #d1fae5; 
+            color: #065f46; 
+            border: 2px solid #10b981;
+        }
+        .error { 
+            background: #fee2e2; 
+            color: #991b1b; 
+            border: 2px solid #ef4444;
+        }
+        .loading { 
+            display: inline-block; 
+            width: 20px; 
+            height: 20px; 
+            border: 3px solid #f3f4f6; 
+            border-top: 3px solid #3b82f6; 
+            border-radius: 50%; 
+            animation: spin 1s linear infinite;
+        }
+        @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+        @media (max-width: 600px) { body { margin: 20px auto; padding: 16px; } .card { padding: 24px; } }
+    </style>
+</head>
+<body>
+    <div class="card">
+        <h1>📅 Запись на интервью</h1>
+
+        <div class="instructions">
+            <strong>Инструкция:</strong><br>
+            1. Введите код, который вам дали<br>
+            2. Выберите свободный слот<br>
+            3. Нажмите «Записаться»<br>
+            <small>Zoom‑ссылка придёт от координатора</small>
+        </div>
+
+        <div id="messages"></div>
+
+        <div class="form-group">
+            <label for="code">Код участника:</label>
+            <input type="text" id="code" placeholder="Например: Alex-01" maxlength="20">
+        </div>
+
+        <div class="form-group">
+            <label for="slot">Доступные слоты:</label>
+            <select id="slot">
+                <option value="">Загрузка...</option>
+            </select>
+        </div>
+
+        <button id="bookBtn" disabled>
+            Записаться
+        </button>
+    </div>
+
+    <script>
+        const WEB_APP_URL = 'https://script.google.com/macros/s/AKfycbzP-MtkQAe5ahY3sFqBZweDWW2oGDezlrqm82lbycxaP4Uy2s8eVPSiLWOckpzE1psJ/exec';
+
+        const codeInput = document.getElementById('code');
+        const slotSelect = document.getElementById('slot');
+        const bookBtn = document.getElementById('bookBtn');
+        const messages = document.getElementById('messages');
+
+        function updateButtonState() {
+            const hasCode = codeInput.value.trim().length > 0;
+            const hasSlot = !!slotSelect.value;
+            bookBtn.disabled = !(hasCode && hasSlot);
+        }
+
+        async function loadSlots() {
+            slotSelect.innerHTML = '<option value="">Загрузка слотов...</option>';
+            bookBtn.disabled = true;
+
+            try {
+                const response = await fetch(WEB_APP_URL + '?action=slots');
+                const data = await response.json();
+
+                slotSelect.innerHTML = '<option value="">Выберите слот</option>';
+
+                if (!data.slots || data.slots.length === 0) {
+                    slotSelect.innerHTML = '<option value="">Нет свободных слотов</option>';
+                    updateButtonState();
+                    return;
+                }
+
+                data.slots.forEach(slot => {
+                    const option = document.createElement('option');
+                    option.value = slot.id;
+                    option.textContent = slot.label;
+                    slotSelect.appendChild(option);
+                });
+            } catch (error) {
+                slotSelect.innerHTML = '<option value="">Ошибка загрузки слотов</option>';
+                showMessage('Не удалось загрузить слоты. Попробуйте позже.', 'error');
+            } finally {
+                updateButtonState();
+            }
+        }
+
+        async function bookSlot() {
+            const code = codeInput.value.trim();
+            const slotId = slotSelect.value;
+
+            if (!code) {
+                showMessage('Введите код участника.', 'error');
+                updateButtonState();
+                return;
+            }
+
+            if (!slotId) {
+                showMessage('Выберите слот.', 'error');
+                updateButtonState();
+                return;
+            }
+
+            bookBtn.disabled = true;
+            bookBtn.innerHTML = '<span class="loading"></span> Записываем...';
+
+            try {
+                const response = await fetch(WEB_APP_URL, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        action: 'book',
+                        participantCode: code,
+                        slotId: slotId
+                    })
+                });
+
+                const data = await response.json();
+
+                if (data.ok) {
+                    showMessage(`✅ Запись подтверждена!<br><strong>Код:</strong> ${code}<br><strong>Слот:</strong> ${data.slotLabel}`, 'success');
+                    codeInput.value = '';
+                    await loadSlots();
+                } else {
+                    showMessage(data.error || 'Ошибка записи.', 'error');
+                    updateButtonState();
+                }
+            } catch (error) {
+                showMessage('Ошибка связи с сервером.', 'error');
+                updateButtonState();
+            } finally {
+                bookBtn.innerHTML = 'Записаться';
+            }
+        }
+
+        function showMessage(text, type) {
+            messages.innerHTML = `<div class="message ${type}">${text}</div>`;
+        }
+
+        codeInput.addEventListener('input', updateButtonState);
+        slotSelect.addEventListener('change', updateButtonState);
+        bookBtn.addEventListener('click', bookSlot);
+
+        loadSlots();
+    </script>
+</body>
+</html>
